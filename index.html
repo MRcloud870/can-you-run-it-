@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Can I Run It? — Game Compatibility Checker</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  :root{
+    --blue:#3b5bdb;--green:#22c55e;--red:#ef4444;--yellow:#eab308;
+    --bg:#0d0d14;--panel:#111122;--border:#1e1e35;
+    --text:#e2e8f0;--muted:#94a3b8;--dim:#64748b;--dimmer:#4a4a6a;
+  }
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:'Segoe UI',system-ui,sans-serif;
+    min-height:100vh;overflow-x:hidden;
+  }
+
+  /* animated bg blobs */
+  #bg-blob1,#bg-blob2{
+    position:fixed;border-radius:50%;pointer-events:none;z-index:0;
+  }
+  #bg-blob1{
+    top:-20%;left:-10%;width:50vw;height:50vw;
+    background:radial-gradient(circle,rgba(30,60,180,.13) 0%,transparent 70%);
+    animation:pulse 8s ease-in-out infinite;
+  }
+  #bg-blob2{
+    bottom:-20%;right:-10%;width:40vw;height:40vw;
+    background:radial-gradient(circle,rgba(220,38,38,.10) 0%,transparent 70%);
+    animation:pulse 10s ease-in-out infinite reverse;
+  }
+
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:.8}50%{transform:scale(1.15);opacity:1}}
+  @keyframes fadeBlurIn{from{opacity:0;filter:blur(20px)}to{opacity:1;filter:blur(0)}}
+  @keyframes fadeBlurOut{from{opacity:1;filter:blur(0)}to{opacity:0;filter:blur(30px);transform:scale(1.05)}}
+  @keyframes slideUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes glow{0%,100%{box-shadow:0 0 10px rgba(34,197,94,.3)}50%{box-shadow:0 0 25px rgba(34,197,94,.7),0 0 50px rgba(34,197,94,.3)}}
+  @keyframes shine{0%{left:-100%}100%{left:200%}}
+  @keyframes shimmerText{0%,100%{opacity:1}50%{opacity:.7}}
+  @keyframes barFill{from{width:0}to{width:var(--target-w)}}
+
+  /* welcome overlay */
+  #welcome{
+    position:fixed;inset:0;z-index:999;
+    background:linear-gradient(135deg,#0a0a1a 0%,#0d0d20 50%,#0a1020 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    animation:fadeBlurIn .8s ease-out forwards;
+  }
+  #welcome.out{animation:fadeBlurOut .9s ease-in forwards;}
+  #welcome-inner{text-align:center;animation:slideUp .8s .2s ease-out both;}
+  #welcome h1{font-size:clamp(32px,6vw,56px);font-weight:700;letter-spacing:-1px;margin-bottom:24px;}
+  #welcome h1 .w-blue{color:var(--blue);}
+  #welcome h1 .w-green{color:var(--green);}
+  #welcome .w-sub{font-size:20px;color:var(--muted);margin-bottom:12px;font-weight:300;}
+  #welcome .w-desc{font-size:16px;color:var(--dim);max-width:380px;line-height:1.7;margin:0 auto;}
+
+  /* header */
+  header{
+    position:relative;z-index:10;
+    border-bottom:1px solid var(--border);
+    padding:16px 24px;
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
+  }
+  .logo{display:flex;align-items:center;gap:10px;}
+  .logo-icon{
+    width:36px;height:36px;border-radius:8px;
+    background:linear-gradient(135deg,#3b5bdb,#1d4ed8);
+    display:flex;align-items:center;justify-content:center;font-size:18px;
+  }
+  .logo-text{font-weight:700;font-size:16px;color:#fff;}
+  .logo-sub{font-size:11px;color:var(--dim);}
+
+  .donate-btn{
+    position:relative;overflow:hidden;
+    background:linear-gradient(135deg,#1a3a6b,#2563eb,#1a3a6b);
+    border:1px solid #3b82f6;border-radius:8px;
+    padding:8px 20px;font-size:13px;font-weight:600;color:#fff;
+    cursor:pointer;display:flex;align-items:center;gap:6px;
+    text-decoration:none;
+    box-shadow:0 0 15px rgba(59,130,246,.3);
+    transition:transform .2s;
+  }
+  .donate-btn:hover{transform:scale(1.03);}
+  .donate-btn .shine{
+    position:absolute;top:0;left:-100%;width:60%;height:100%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.25),transparent);
+    animation:shine 2.5s ease-in-out infinite;pointer-events:none;
+  }
+
+  /* main layout */
+  main{
+    position:relative;z-index:1;
+    max-width:1100px;margin:0 auto;padding:32px 20px;
+    display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;
+  }
+  @media(max-width:700px){main{grid-template-columns:1fr;}}
+
+  /* panels */
+  .panel{
+    background:var(--panel);border:1px solid var(--border);
+    border-radius:16px;padding:28px;
+    animation:slideUp .6s ease-out both;
+  }
+  .panel-right{animation-delay:.15s;}
+  .panel-header{display:flex;align-items:center;gap:10px;margin-bottom:24px;}
+  .panel-bar{width:6px;height:24px;border-radius:3px;}
+  .panel-bar.blue{background:var(--blue);}
+  .panel-bar.green{background:var(--green);}
+  .panel-header h2{margin:0;font-size:17px;font-weight:600;color:#fff;}
+
+  /* form fields */
+  .field{margin-bottom:16px;}
+  .field label{
+    display:flex;align-items:center;gap:6px;
+    font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:500;
+  }
+  .field input,.field select{
+    background:#151525;border:1px solid #2a2a4a;border-radius:8px;
+    color:var(--text);padding:10px 14px;font-size:14px;width:100%;
+    outline:none;transition:border-color .2s;
+    font-family:inherit;
+  }
+  .field input:focus,.field select:focus{border-color:var(--blue);}
+  .field input::placeholder{color:#4a4a6a;}
+  .field select option{background:#151525;}
+
+  /* check button */
+  #check-btn{
+    width:100%;padding:14px;border-radius:10px;
+    background:linear-gradient(135deg,#166534,#22c55e,#16a34a);
+    border:none;color:#fff;font-size:15px;font-weight:700;
+    cursor:pointer;letter-spacing:.5px;transition:all .3s;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    font-family:inherit;animation:glow 2s ease-in-out infinite;
+  }
+  #check-btn:disabled{
+    background:#1a2e1a;cursor:not-allowed;animation:none;opacity:.7;
+  }
+  #check-btn:hover:not(:disabled){filter:brightness(1.1);}
+  .spinner{
+    width:18px;height:18px;border:2px solid #4ade80;
+    border-top-color:transparent;border-radius:50%;
+    animation:spin .8s linear infinite;display:none;
+  }
+
+  /* results area */
+  #results-area{display:flex;flex-direction:column;gap:20px;margin-top:0;}
+
+  /* future game */
+  #future-card{
+    background:#1a1030;border:1px solid #7c3aed;border-radius:16px;
+    padding:28px;text-align:center;animation:slideUp .5s ease-out;display:none;
+  }
+  #future-card .future-emoji{font-size:48px;margin-bottom:12px;}
+  #future-card .future-title{font-size:20px;font-weight:700;color:#a78bfa;margin-bottom:8px;}
+  #future-card .future-msg{font-size:15px;color:#c4b5fd;line-height:1.7;}
+  #future-card .future-sub{font-size:13px;color:#7c3aed;margin-top:12px;}
+
+  /* error card */
+  #error-card{
+    background:#1a0808;border:1px solid var(--red);border-radius:16px;
+    padding:20px;animation:slideUp .5s ease-out;display:none;
+    color:var(--red);font-weight:600;
+  }
+
+  /* result card */
+  #result-card{
+    background:var(--panel);border-radius:16px;padding:24px;
+    animation:slideUp .5s ease-out;display:none;
+  }
+
+  .game-info{display:flex;gap:16px;margin-bottom:20px;align-items:flex-start;}
+  #game-cover{
+    width:80px;height:110px;object-fit:cover;border-radius:10px;
+    border:1px solid var(--border);flex-shrink:0;
+  }
+  .game-meta{flex:1;}
+  .game-title{font-weight:700;font-size:18px;color:#fff;margin-bottom:4px;}
+  .game-badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+  .badge{
+    background:#1e1e35;border-radius:6px;padding:3px 10px;
+    font-size:12px;color:var(--muted);
+  }
+  .game-story{font-size:13px;color:var(--dim);line-height:1.6;}
+
+  /* fps box */
+  #fps-box{border-radius:12px;padding:20px;text-align:center;}
+  #fps-label-top{font-size:13px;color:var(--dim);margin-bottom:4px;letter-spacing:.5px;}
+  #fps-number{font-size:56px;font-weight:800;line-height:1;}
+  #fps-unit{font-size:16px;color:var(--muted);margin-bottom:8px;}
+  #fps-badge{
+    display:inline-block;padding:5px 18px;border-radius:20px;
+    font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
+  }
+  #fps-note{font-size:13px;color:var(--dim);margin-top:10px;}
+
+  /* fps bar */
+  .bar-labels{
+    display:flex;justify-content:space-between;
+    font-size:11px;color:var(--dimmer);margin-bottom:4px;margin-top:16px;
+  }
+  .bar-track{height:10px;background:#1e1e35;border-radius:5px;overflow:hidden;}
+  #fps-bar{
+    height:100%;border-radius:5px;width:0;
+    transition:width 1.2s cubic-bezier(.25,1,.5,1);
+  }
+
+  /* footer */
+  footer{
+    position:relative;z-index:1;text-align:center;
+    padding:20px 20px 32px;border-top:1px solid var(--border);
+    margin-top:8px;font-size:12px;color:#334155;
+  }
+  footer span{color:var(--blue);font-family:monospace;}
+</style>
+</head>
+<body>
+
+<!-- Animated bg blobs -->
+<div id="bg-blob1"></div>
+<div id="bg-blob2"></div>
+
+<!-- Welcome Overlay -->
+<div id="welcome">
+  <div id="welcome-inner">
+    <h1><span class="w-blue">Can</span> I <span class="w-green">Run</span> It?</h1>
+    <div class="w-sub">👋 Welcome!</div>
+    <div class="w-desc">Check if your device can run your favourite games — instantly.</div>
+  </div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🎮</div>
+    <div>
+      <div class="logo-text">Can I Run It?</div>
+      <div class="logo-sub">Game Compatibility Checker</div>
+    </div>
+  </div>
+  <a class="donate-btn" href="https://www.wmtransfer.com/eng/send_money/?target=Z431677410111" target="_blank" rel="noopener noreferrer">
+    <span>💙</span> Donate via WebMoney
+    <div class="shine"></div>
+  </a>
+</header>
+
+<!-- Main -->
+<main>
+  <!-- LEFT: Device Specs -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-bar blue"></div>
+      <h2>Your Device Specs</h2>
+    </div>
+
+    <div class="field">
+      <label>⚙️ CPU Cores</label>
+      <input type="number" id="spec-cpu" placeholder="e.g. 8 (number of cores)" min="1"/>
+    </div>
+    <div class="field">
+      <label>🧠 RAM (GB)</label>
+      <input type="number" id="spec-ram" placeholder="e.g. 16" min="1"/>
+    </div>
+    <div class="field">
+      <label>🎨 GPU VRAM (GB)</label>
+      <input type="number" id="spec-gpu" placeholder="e.g. 8  (RTX 3070 = 8GB)" min="0"/>
+    </div>
+    <div class="field">
+      <label>💾 Free Storage (GB)</label>
+      <input type="number" id="spec-storage" placeholder="e.g. 200" min="0"/>
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <label>🖥️ Operating System</label>
+      <select id="spec-os">
+        <option>Windows 11</option>
+        <option>Windows 10</option>
+        <option>Windows 7</option>
+        <option>macOS Sonoma</option>
+        <option>macOS Ventura</option>
+        <option>Ubuntu Linux</option>
+        <option>SteamOS</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- RIGHT: Game + Results -->
+  <div style="display:flex;flex-direction:column;gap:20px;">
+    <div class="panel panel-right">
+      <div class="panel-header">
+        <div class="panel-bar green"></div>
+        <h2>Game to Check</h2>
+      </div>
+
+      <div class="field">
+        <label>🕹️ Game Name</label>
+        <input type="text" id="game-input" placeholder="e.g. Elden Ring, Cyberpunk 2077..."/>
+      </div>
+
+      <button id="check-btn" onclick="handleCheck()">
+        <div class="spinner" id="spinner"></div>
+        <span id="btn-icon">✅</span>
+        <span id="btn-text">CHECK</span>
+      </button>
+    </div>
+
+    <!-- Results area -->
+    <div id="results-area">
+
+      <!-- Future game easter egg -->
+      <div id="future-card">
+        <div class="future-emoji">🔮</div>
+        <div class="future-title">hhhhhhh</div>
+        <div class="future-msg">are you from the future? 😂</div>
+        <div class="future-sub">That game hasn't been released yet!</div>
+      </div>
+
+      <!-- Error -->
+      <div id="error-card">⚠️ <span id="error-msg"></span></div>
+
+      <!-- Result card -->
+      <div id="result-card">
+        <div class="game-info">
+          <img id="game-cover" src="" alt="" onerror="this.style.display='none'"/>
+          <div class="game-meta">
+            <div class="game-title" id="game-title"></div>
+            <div class="game-badges">
+              <span class="badge" id="game-year"></span>
+              <span class="badge" id="game-genre"></span>
+            </div>
+            <div class="game-story" id="game-story"></div>
+          </div>
+        </div>
+
+        <div id="fps-box">
+          <div id="fps-label-top">ESTIMATED PERFORMANCE</div>
+          <div id="fps-number"></div>
+          <div id="fps-unit">FPS</div>
+          <div id="fps-badge"></div>
+          <div id="fps-note"></div>
+        </div>
+
+        <div class="bar-labels">
+          <span>0 FPS</span><span>60 FPS</span><span>120+ FPS</span>
+        </div>
+        <div class="bar-track">
+          <div id="fps-bar"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<!-- Footer -->
+<footer>
+  💙 Support the dev — WebMoney: <span>Z431677410111</span>
+</footer>
+
+<script>
+const FUTURE_GAMES = [
+  "gta 6","grand theft auto 6","half life 3","half-life 3","hl3",
+  "elder scrolls 6","the elder scrolls 6","elder scrolls vi",
+  "beyond good and evil 2","metroid prime 4","silksong","hollow knight silksong",
+  "fable 4","dragon age dreadwolf","starfield 2","doom dark ages 2",
+  "wolverine game","marvel wolverine"
+];
+
+const KNOWN_GAMES = {
+  "minecraft":{title:"Minecraft",year:2011,genre:"Sandbox / Survival",story:"Players explore a procedurally generated world made of blocks, gathering resources and building structures to survive against monsters that emerge at night.",image:"https://upload.wikimedia.org/wikipedia/en/5/51/Minecraft_cover.png",minCPU:2,minRAM:4,minGPU:1,reqStorage:1,recCPU:4,recRAM:8,recGPU:2},
+  "cyberpunk 2077":{title:"Cyberpunk 2077",year:2020,genre:"Action RPG / Open World",story:"In the dystopian mega-city Night City, mercenary V hunts for an immortality implant while a legendary rocker's digital ghost haunts their mind.",image:"https://upload.wikimedia.org/wikipedia/en/9/9f/Cyberpunk_2077_box_art.jpg",minCPU:4,minRAM:8,minGPU:4,reqStorage:70,recCPU:8,recRAM:16,recGPU:8},
+  "fortnite":{title:"Fortnite",year:2017,genre:"Battle Royale / Shooter",story:"100 players drop onto an island and fight to be the last one standing, building structures for cover while a deadly storm shrinks the play area.",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Fortnite_F_lettermark_logo.png/240px-Fortnite_F_lettermark_logo.png",minCPU:2,minRAM:4,minGPU:1,reqStorage:30,recCPU:4,recRAM:8,recGPU:3},
+  "elden ring":{title:"Elden Ring",year:2022,genre:"Action RPG / Souls-like",story:"A Tarnished warrior journeys through the Lands Between, guided by a mysterious grace, seeking to restore the shattered Elden Ring and become Elden Lord.",image:"https://upload.wikimedia.org/wikipedia/en/b/b9/Elden_Ring_Box_art.jpg",minCPU:4,minRAM:12,minGPU:4,reqStorage:60,recCPU:8,recRAM:16,recGPU:8},
+  "gta 5":{title:"GTA V",year:2013,genre:"Open World / Action",story:"Three criminals — a retired bank robber, a street gangster, and a loose cannon — pull off heists in sprawling Los Santos while evading the law.",image:"https://upload.wikimedia.org/wikipedia/en/a/a5/Grand_Theft_Auto_V.png",minCPU:2,minRAM:4,minGPU:1,reqStorage:72,recCPU:4,recRAM:8,recGPU:3},
+  "grand theft auto v":{title:"GTA V",year:2013,genre:"Open World / Action",story:"Three criminals — a retired bank robber, a street gangster, and a loose cannon — pull off heists in sprawling Los Santos while evading the law.",image:"https://upload.wikimedia.org/wikipedia/en/a/a5/Grand_Theft_Auto_V.png",minCPU:2,minRAM:4,minGPU:1,reqStorage:72,recCPU:4,recRAM:8,recGPU:3},
+  "valorant":{title:"Valorant",year:2020,genre:"Tactical Shooter",story:"In a near-future Earth, agents with supernatural abilities clash in 5v5 team battles, planting or defusing a powerful explosive known as the Spike.",image:"https://upload.wikimedia.org/wikipedia/commons/f/fc/Valorant_logo_-_pink_color_version.svg",minCPU:2,minRAM:4,minGPU:1,reqStorage:20,recCPU:4,recRAM:8,recGPU:2},
+  "red dead redemption 2":{title:"Red Dead Redemption 2",year:2019,genre:"Open World / Western",story:"Outlaw Arthur Morgan rides with the Van der Linde gang across a fading frontier, torn between loyalty, morality, and survival in a world leaving outlaws behind.",image:"https://upload.wikimedia.org/wikipedia/en/4/44/Red_Dead_Redemption_II.jpg",minCPU:4,minRAM:8,minGPU:4,reqStorage:150,recCPU:8,recRAM:12,recGPU:8},
+  "the witcher 3":{title:"The Witcher 3: Wild Hunt",year:2015,genre:"Action RPG / Fantasy",story:"Monster hunter Geralt of Rivia searches a war-ravaged world for his adopted daughter Ciri, who is hunted relentlessly by the spectral Wild Hunt.",image:"https://upload.wikimedia.org/wikipedia/en/0/0c/Witcher_3_cover_art.jpg",minCPU:4,minRAM:6,minGPU:2,reqStorage:50,recCPU:6,recRAM:8,recGPU:4},
+  "witcher 3":{title:"The Witcher 3: Wild Hunt",year:2015,genre:"Action RPG / Fantasy",story:"Monster hunter Geralt of Rivia searches a war-ravaged world for his adopted daughter Ciri, who is hunted relentlessly by the spectral Wild Hunt.",image:"https://upload.wikimedia.org/wikipedia/en/0/0c/Witcher_3_cover_art.jpg",minCPU:4,minRAM:6,minGPU:2,reqStorage:50,recCPU:6,recRAM:8,recGPU:4},
+  "league of legends":{title:"League of Legends",year:2009,genre:"MOBA / Strategy",story:"Two teams of five champions battle on the Summoner's Rift, destroying turrets and minions to reach and blow up the enemy's Nexus.",image:"https://upload.wikimedia.org/wikipedia/commons/d/d8/League_of_Legends_2019_vector.svg",minCPU:2,minRAM:4,minGPU:1,reqStorage:16,recCPU:4,recRAM:8,recGPU:2},
+  "cs2":{title:"Counter-Strike 2",year:2023,genre:"Tactical Shooter",story:"Counter-terrorists face off against terrorists in precise 5v5 matches — one team plants a bomb while the other races to defuse it or wipe them out.",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/f/fd/CS2_Logo.svg/240px-CS2_Logo.svg.png",minCPU:4,minRAM:8,minGPU:2,reqStorage:85,recCPU:8,recRAM:16,recGPU:6},
+  "counter-strike 2":{title:"Counter-Strike 2",year:2023,genre:"Tactical Shooter",story:"Counter-terrorists face off against terrorists in precise 5v5 matches — one team plants a bomb while the other races to defuse it or wipe them out.",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/f/fd/CS2_Logo.svg/240px-CS2_Logo.svg.png",minCPU:4,minRAM:8,minGPU:2,reqStorage:85,recCPU:8,recRAM:16,recGPU:6},
+  "apex legends":{title:"Apex Legends",year:2019,genre:"Battle Royale / Hero Shooter",story:"Squads of three fighters called Legends drop into a massive arena on a distant planet, each using unique abilities to outlast rival squads and claim victory.",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/Apex_legends_cover.jpg/220px-Apex_legends_cover.jpg",minCPU:4,minRAM:8,minGPU:2,reqStorage:56,recCPU:8,recRAM:16,recGPU:6},
+  "overwatch 2":{title:"Overwatch 2",year:2022,genre:"Hero Shooter / FPS",story:"Teams of heroes with unique abilities battle across the globe in fast-paced 5v5 matches, competing to capture objectives and push payloads to victory.",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Overwatch_2_logo.svg/240px-Overwatch_2_logo.svg.png",minCPU:4,minRAM:6,minGPU:2,reqStorage:50,recCPU:6,recRAM:8,recGPU:4},
+  "dota 2":{title:"Dota 2",year:2013,genre:"MOBA / Strategy",story:"Two teams of five powerful heroes clash on a vast battlefield, destroying creeps and towers to reach and obliterate the enemy's Ancient structure.",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/Dota2_logo.svg/240px-Dota2_logo.svg.png",minCPU:2,minRAM:4,minGPU:1,reqStorage:15,recCPU:4,recRAM:8,recGPU:2},
+  "pubg":{title:"PUBG: Battlegrounds",year:2017,genre:"Battle Royale / Survival",story:"100 players parachute onto an island with nothing, scavenging weapons and supplies while a deadly blue zone forces them into increasingly brutal confrontations.",image:"https://upload.wikimedia.org/wikipedia/en/2/24/PUBG_-_PlayerUnknown%27s_Battlegrounds.jpg",minCPU:4,minRAM:8,minGPU:2,reqStorage:50,recCPU:8,recRAM:16,recGPU:4},
+  "battlefield 2042":{title:"Battlefield 2042",year:2021,genre:"FPS / Military Shooter",story:"In a near-future world ravaged by climate disasters, No-Pat soldiers fight massive 128-player battles across spectacular maps with extreme weather events.",image:"https://upload.wikimedia.org/wikipedia/en/0/07/Battlefield_2042_cover_art.jpg",minCPU:4,minRAM:8,minGPU:4,reqStorage:100,recCPU:8,recRAM:16,recGPU:8},
+  "god of war":{title:"God of War",year:2022,genre:"Action Adventure / Mythology",story:"Spartan warrior Kratos and his son Atreus journey through the Norse realms, battling gods and monsters while confronting the weight of Kratos's violent past.",image:"https://upload.wikimedia.org/wikipedia/en/a/a7/God_of_War_Ragnar%C3%B6k_cover.jpg",minCPU:4,minRAM:8,minGPU:4,reqStorage:70,recCPU:8,recRAM:16,recGPU:6},
+  "hogwarts legacy":{title:"Hogwarts Legacy",year:2023,genre:"Action RPG / Fantasy",story:"A student discovers they hold the key to an ancient secret threatening to tear the wizarding world apart, embarking on a grand adventure through 1800s Hogwarts.",image:"https://upload.wikimedia.org/wikipedia/en/6/6b/Hogwarts_Legacy.jpg",minCPU:4,minRAM:8,minGPU:6,reqStorage:85,recCPU:8,recRAM:16,recGPU:8},
+  "starfield":{title:"Starfield",year:2023,genre:"Space RPG / Open World",story:"In the year 2330, explorer Constellation member unravels the mystery of strange artifacts scattered across the galaxy while building their legacy among the stars.",image:"https://upload.wikimedia.org/wikipedia/en/9/9f/Starfield_game_cover.jpg",minCPU:4,minRAM:16,minGPU:6,reqStorage:125,recCPU:8,recRAM:16,recGPU:8}
+};
+
+function findGame(name){
+  const lower = name.toLowerCase().trim();
+  for(const key of Object.keys(KNOWN_GAMES)){
+    if(lower.includes(key)||key.includes(lower)) return KNOWN_GAMES[key];
+  }
+  return null;
+}
+
+function isFutureGame(name){
+  const lower = name.toLowerCase().trim();
+  return FUTURE_GAMES.some(fg=>lower.includes(fg));
+}
+
+function calcFPS(specs, game){
+  const cpuScore = Math.min(specs.cpu/game.recCPU, 1.5);
+  const ramScore = Math.min(specs.ram/game.recRAM, 1.5);
+  const gpuScore = Math.min(specs.gpu/game.recGPU, 1.5);
+  const avg = cpuScore*0.35 + ramScore*0.2 + gpuScore*0.45;
+  const fps = Math.round(avg*80);
+  if(specs.storage < game.reqStorage) return{fps:0,rating:"bad",label:"Can't Install",note:"Not enough storage space!"};
+  if(fps>=60) return{fps:Math.min(fps,165),rating:"excellent",label:"Excellent",note:"60+ FPS — Buttery smooth!"};
+  if(fps>=20) return{fps,rating:"good",label:"Good",note:"20–59 FPS — Playable"};
+  return{fps:Math.max(fps,5),rating:"bad",label:"Unplayable",note:"Under 20 FPS — Too slow"};
+}
+
+const RATING_STYLES={
+  excellent:{bg:"#0a2e0a",border:"#22c55e",text:"#22c55e",badge:"#166534"},
+  good:{bg:"#2e2200",border:"#eab308",text:"#eab308",badge:"#713f12"},
+  bad:{bg:"#2e0a0a",border:"#ef4444",text:"#ef4444",badge:"#7f1d1d"},
+};
+
+function hideAll(){
+  document.getElementById('future-card').style.display='none';
+  document.getElementById('error-card').style.display='none';
+  document.getElementById('result-card').style.display='none';
+}
+
+function setLoading(on){
+  const btn=document.getElementById('check-btn');
+  const spinner=document.getElementById('spinner');
+  const icon=document.getElementById('btn-icon');
+  const txt=document.getElementById('btn-text');
+  btn.disabled=on;
+  spinner.style.display=on?'block':'none';
+  icon.style.display=on?'none':'inline';
+  txt.textContent=on?'Analyzing...':'CHECK';
+}
+
+function showResult(gameData, fps){
+  const rc=RATING_STYLES[fps.rating];
+  const card=document.getElementById('result-card');
+  card.style.border=`1px solid ${rc.border}`;
+  card.style.boxShadow=`0 0 30px ${rc.border}22`;
+
+  // game cover
+  const cover=document.getElementById('game-cover');
+  const imgSrc=gameData.image||gameData.imageUrl||'';
+  if(imgSrc){cover.src=imgSrc;cover.style.display='block';}
+  else cover.style.display='none';
+
+  document.getElementById('game-title').textContent=gameData.title;
+  document.getElementById('game-year').textContent='📅 '+gameData.year;
+  document.getElementById('game-genre').textContent='🎭 '+gameData.genre;
+  document.getElementById('game-story').textContent=gameData.story;
+
+  const box=document.getElementById('fps-box');
+  box.style.background=rc.bg;
+  box.style.border=`1px solid ${rc.border}`;
+
+  document.getElementById('fps-number').textContent=fps.fps>0?'~'+fps.fps:'N/A';
+  document.getElementById('fps-number').style.color=rc.text;
+
+  const badge=document.getElementById('fps-badge');
+  badge.textContent=fps.label;
+  badge.style.background=rc.badge;
+  badge.style.color=rc.text;
+
+  document.getElementById('fps-note').textContent=fps.note;
+
+  // bar
+  const pct=Math.min((fps.fps/120)*100,100);
+  const bar=document.getElementById('fps-bar');
+  const gradMap={
+    excellent:'linear-gradient(90deg,#166534,#22c55e)',
+    good:'linear-gradient(90deg,#713f12,#eab308)',
+    bad:'linear-gradient(90deg,#7f1d1d,#ef4444)'
+  };
+  bar.style.background=gradMap[fps.rating];
+  bar.style.width='0';
+  card.style.display='block';
+  setTimeout(()=>{bar.style.width=pct+'%';},100);
+}
+
+async function handleCheck(){
+  const gameName=document.getElementById('game-input').value.trim();
+  const cpu=parseFloat(document.getElementById('spec-cpu').value)||2;
+  const ram=parseFloat(document.getElementById('spec-ram').value)||4;
+  const gpu=parseFloat(document.getElementById('spec-gpu').value)||1;
+  const storage=parseFloat(document.getElementById('spec-storage').value)||100;
+
+  if(!gameName) return;
+
+  hideAll();
+  setLoading(true);
+
+  // Future game check
+  if(isFutureGame(gameName)){
+    document.getElementById('future-card').style.display='block';
+    setLoading(false);
+    return;
+  }
+
+  const specs={cpu,ram,gpu,storage};
+  const known=findGame(gameName);
+
+  if(known){
+    const fps=calcFPS(specs,known);
+    showResult(known,fps);
+    setLoading(false);
+    return;
+  }
+
+  // AI fallback
+  try{
+    const resp=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        messages:[{role:'user',content:`You are a game database. For the game "${gameName}", respond ONLY with a JSON object (no markdown, no code fences, no extra text) with these exact fields:
+{"title":"exact game title","year":release_year_as_number,"genre":"Genre1 / Genre2","story":"Two sentence story max 30 words total","minCPU":min_cpu_cores_number,"minRAM":min_ram_gb_number,"minGPU":min_gpu_vram_gb_number,"reqStorage":required_storage_gb_number,"recCPU":rec_cpu_cores_number,"recRAM":rec_ram_gb_number,"recGPU":rec_gpu_vram_gb_number,"imageUrl":"a real image URL for this game from wikipedia or official sources"}
+If the game does not exist or has not been released, respond only with: {"notFound":true}`}]
+      })
+    });
+    const data=await resp.json();
+    const text=data.content.map(i=>i.text||'').join('').replace(/```json|```/g,'').trim();
+    const parsed=JSON.parse(text);
+    if(parsed.notFound){
+      document.getElementById('error-msg').textContent="Game not found. Try a different title!";
+      document.getElementById('error-card').style.display='block';
+    }else{
+      const fps=calcFPS(specs,parsed);
+      showResult(parsed,fps);
+    }
+  }catch(e){
+    document.getElementById('error-msg').textContent="Could not analyze. Check your connection and try again.";
+    document.getElementById('error-card').style.display='block';
+  }
+
+  setLoading(false);
+}
+
+// Enter key support
+document.addEventListener('DOMContentLoaded',()=>{
+  document.getElementById('game-input').addEventListener('keydown',e=>{
+    if(e.key==='Enter') handleCheck();
+  });
+
+  // Welcome overlay dismiss
+  setTimeout(()=>{
+    const w=document.getElementById('welcome');
+    w.classList.add('out');
+    setTimeout(()=>w.style.display='none',900);
+  },2800);
+});
+</script>
+</body>
+</html>
